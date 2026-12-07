@@ -1,0 +1,18 @@
+# Visual Studio build output and caches
+x64/
+Debug/
+Release/
+.vs/
+*.user
+*.pdb
+*.ilk
+*.obj.tlog/
+*.tlog
+*.idb
+*.ipch
+*.log
+*.exe
+# Python cache from tools/
+__pycache__/
+# MSBuild intermediate folder
+/HauntedHouse/
