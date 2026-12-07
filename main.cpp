@@ -19,8 +19,11 @@
 //     4        perspective view (press again: first <-> third person)
 //     F1 / F2  living room / bedroom
 //     H        horror mode       F           flashlight on/off
+//     L        lamp on/off       M           moonlight bright/dim
 //     Mouse    click the on-screen view buttons
 //     Esc      quit
+//
+//  Bonus: sound effects (sound.h / sound.cpp) - NOT from the labs, see sound.h.
 // =====================================================================
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -38,6 +41,7 @@
 #include "shader.h"    // Lab 5 - shader.h (compiles GLSL strings)
 #include "model.h"     // Lab 4 - model.h + mesh.h (Assimp model loading)
 #include "shaders.h"   // our GLSL source strings (adapted from Lab 5 / Lab 2 / Lab 3)
+#include "sound.h"     // bonus sound effects (NOT from the labs)
 
 // ---------------------------------------------------------------------
 // Window
@@ -82,7 +86,14 @@ float lastFrame = 0.0f;
 // Effects
 // ---------------------------------------------------------------------
 bool horrorMode = false;
-bool flashlightOn = true;
+bool flashlightOn = true;   // F key: spotlight
+bool lampOn = true;         // L key: point light 0 (lamp / candle)
+bool moonBright = true;     // M key: directional light strength
+
+// sound timers (bonus)
+float footstepTimer = 0.0f;       // time until the next footstep sound
+float bumpCooldown = 0.0f;        // so the wall bump does not repeat every frame
+const float FOOTSTEP_INTERVAL = 0.42f;
 
 // animation types used for interactions and horror effects
 const int ANIM_NONE = 0;
@@ -120,6 +131,7 @@ struct SceneObject
     int interactAnimation;        // ANIM_ROTATE / TRANSLATE / SCALE / COLOR
     float interactAmount;         // degrees, metres or extra size
     glm::vec3 interactVector;     // move direction or tint colour
+    std::string sound;            // bonus: sound played when the interaction starts
 
     // horror mode animation (H key)
     int horrorAnimation;
@@ -205,9 +217,11 @@ bool isBlocked(glm::vec3 position)
 }
 
 // moves the player, keeping it inside the room boundaries (left/right/forward/backward)
-void movePlayer(glm::vec3 step)
+// returns true if a wall or furniture stopped the player (used for the bump sound)
+bool movePlayer(glm::vec3 step)
 {
     Room& room = rooms[currentRoom];
+    glm::vec3 oldPosition = playerPosition;
 
     // try x and z separately so the player slides along furniture
     glm::vec3 next = playerPosition;
@@ -224,6 +238,11 @@ void movePlayer(glm::vec3 step)
     float maxZ = room.halfDepth - PLAYER_RADIUS;
     playerPosition.x = glm::clamp(playerPosition.x, -maxX, maxX);
     playerPosition.z = glm::clamp(playerPosition.z, -maxZ, maxZ);
+
+    // stopped: we moved less than a third of the step we wanted
+    float wanted = glm::length(step);
+    float moved = glm::length(playerPosition - oldPosition);
+    return wanted > 0.0f && moved < wanted * 0.3f;
 }
 
 void switchRoom(int roomIndex)
@@ -293,6 +312,7 @@ void tryToInteract()
     interacting = true;
     interactObject = objectIndex;
     interactTime = 0.0f;
+    playSound(rooms[currentRoom].objects[objectIndex].sound.c_str());   // bonus sound
 }
 
 // 0 -> 1 -> 0 over the interaction, so every object returns to its initial state
@@ -320,6 +340,21 @@ void selectView(int view)
     if (view == VIEW_PERSPECTIVE && currentView == VIEW_PERSPECTIVE)
         thirdPerson = !thirdPerson;     // button 4 toggles first / third person
     currentView = view;
+    playSound("view_click");            // bonus sound
+}
+
+void toggleHorror()
+{
+    horrorMode = !horrorMode;
+    if (horrorMode)
+    {
+        playSound("horror_sting");      // bonus sounds
+        loopSound("heartbeat");
+    }
+    else
+    {
+        stopSound("heartbeat");
+    }
 }
 
 void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods)
@@ -332,10 +367,13 @@ void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods
     if (key == GLFW_KEY_2) selectView(VIEW_FRONT);
     if (key == GLFW_KEY_3) selectView(VIEW_SIDE);
     if (key == GLFW_KEY_4) selectView(VIEW_PERSPECTIVE);
-    if (key == GLFW_KEY_F1) switchRoom(LIVING_ROOM);
-    if (key == GLFW_KEY_F2) switchRoom(BEDROOM);
-    if (key == GLFW_KEY_H) horrorMode = !horrorMode;
-    if (key == GLFW_KEY_F) flashlightOn = !flashlightOn;
+    if (key == GLFW_KEY_F1) { switchRoom(LIVING_ROOM); playSound("whoosh"); }
+    if (key == GLFW_KEY_F2) { switchRoom(BEDROOM); playSound("whoosh"); }
+    if (key == GLFW_KEY_H) toggleHorror();
+    // light keys: each light's intensity can be changed from the keyboard
+    if (key == GLFW_KEY_F) { flashlightOn = !flashlightOn; playSound("light_click"); }
+    if (key == GLFW_KEY_L) { lampOn = !lampOn; playSound("light_click"); }
+    if (key == GLFW_KEY_M) { moonBright = !moonBright; playSound("light_click"); }
     if (key == GLFW_KEY_E) tryToInteract();
 }
 
@@ -380,7 +418,28 @@ void processInput(GLFWwindow* window)
     if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) step -= flatFront * speed;
     if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) step += playerRight * speed;
     if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) step -= playerRight * speed;
-    movePlayer(step);
+    bool hitSomething = movePlayer(step);
+
+    // bonus sounds: footsteps while walking, a thud when walking into a wall
+    bumpCooldown -= deltaTime;
+    if (hitSomething && bumpCooldown <= 0.0f)
+    {
+        playSound("bump");
+        bumpCooldown = 0.8f;
+    }
+    if (glm::length(step) > 0.0f && !hitSomething)
+    {
+        footstepTimer -= deltaTime;
+        if (footstepTimer <= 0.0f)
+        {
+            playSound("footstep");
+            footstepTimer = FOOTSTEP_INTERVAL;
+        }
+    }
+    else
+    {
+        footstepTimer = 0.0f;   // the first step sounds right away
+    }
 
     // Source: Lab 4 - Lab4Camera.cpp (arrow keys change yaw / pitch, clampPitch)
     float turn = ARROW_TURN_SPEED * deltaTime;
@@ -507,7 +566,20 @@ void computeCamera(float time, glm::vec3& eye, glm::mat4& view, glm::mat4& proje
 // Source: Lab 5 - 6_multiple_lights.cpp (one directional, point lights, one spotlight)
 //         Lab 5 - 3_materials.cpp (light colour changing with sin(glfwGetTime()))
 // =====================================================================
-void setLights(Shader& shader, float time, glm::vec3 viewPosition, glm::vec3& lampColorOut)
+// where the light of point light 1 is this frame. In horror mode it leaves its
+// place and drifts slowly around the room at head height (a "ghost light").
+// Source: Lab 5 - 6_multiple_lights.cpp (pointLightPositions) + Lab 2 (sin(t) motion)
+glm::vec3 getGhostLightPosition(float time)
+{
+    Room& room = rooms[currentRoom];
+    if (!horrorMode)
+        return room.pointLightPosition[1];
+    return glm::vec3(room.halfWidth * 0.6f * sin(time * 0.45f),
+                     1.9f + 0.3f * sin(time * 1.3f),
+                     room.halfDepth * 0.6f * sin(time * 0.9f));
+}
+
+void setLights(Shader& shader, float time, glm::vec3 viewPosition, glm::vec3& lampColorOut, glm::vec3& ghostColorOut)
 {
     Room& room = rooms[currentRoom];
     float amount = interacting ? getInteractionAmount() : 0.0f;
@@ -517,7 +589,9 @@ void setLights(Shader& shader, float time, glm::vec3 viewPosition, glm::vec3& la
 
     // ---- directional light: dim blue moonlight through the window ----
     // Source: Lab 5 - 5_1_light_casters_directional.cpp
-    float moonStrength = horrorMode ? 0.35f : 1.0f;     // horror: the moon fades
+    float moonStrength = moonBright ? 1.0f : 0.3f;      // M key: bright / dim moon
+    if (horrorMode)
+        moonStrength *= 0.35f;                           // horror: the moon fades
     shader.setVec3("dirLight.direction", room.moonDirection);
     shader.setVec3("dirLight.ambient", glm::vec3(0.09f, 0.10f, 0.15f) * moonStrength);
     shader.setVec3("dirLight.diffuse", glm::vec3(0.20f, 0.26f, 0.42f) * moonStrength);
@@ -540,6 +614,8 @@ void setLights(Shader& shader, float time, glm::vec3 viewPosition, glm::vec3& la
         lampColor = glm::mix(lampColor, glm::vec3(1.0f, 0.08f, 0.05f), amount);
         lampIntensity += amount * 0.8f;
     }
+    if (!lampOn)   // L key: lamp switched off (its interaction still lights it up red)
+        lampIntensity = (interactObject == room.pointLightObject[0]) ? amount * 1.8f : 0.0f;
     lampColorOut = lampColor * lampIntensity;
     shader.setVec3("pointLights[0].position", room.pointLightPosition[0]);
     shader.setVec3("pointLights[0].ambient", lampColor * lampIntensity * 0.12f);
@@ -550,22 +626,29 @@ void setLights(Shader& shader, float time, glm::vec3 viewPosition, glm::vec3& la
     shader.setFloat("pointLights[0].quadratic", 0.07f);
 
     // ---- point light 1: cold TV glow (living room) / ghost glow (bedroom) ----
+    // horror: it turns into a pale "ghost light" that wanders around the room and pulses
     glm::vec3 glowColor = room.pointLightColor[1];
     float glowIntensity = 1.0f;
     if (horrorMode)
-        glowIntensity = (sin(time * 31.0f) * sin(time * 5.0f) > 0.0f) ? 1.8f : 0.1f;
+    {
+        glowColor = glm::vec3(0.35f, 0.6f, 0.8f);
+        glowIntensity = 1.2f + 0.8f * sin(time * 2.5f) * sin(time * 0.7f);
+    }
     if (interacting && interactObject == room.pointLightObject[1])
     {
         glowColor = glm::mix(glowColor, glm::vec3(1.0f, 0.05f, 0.05f), amount);
         glowIntensity += amount * 1.5f;
     }
-    shader.setVec3("pointLights[1].position", room.pointLightPosition[1]);
+    ghostColorOut = glowColor * glowIntensity;
+    shader.setVec3("pointLights[1].position", getGhostLightPosition(time));
     shader.setVec3("pointLights[1].ambient", glowColor * glowIntensity * 0.05f);
     shader.setVec3("pointLights[1].diffuse", glowColor * glowIntensity);
     shader.setVec3("pointLights[1].specular", glowColor * glowIntensity * 0.5f);
     shader.setFloat("pointLights[1].constant", 1.0f);
-    shader.setFloat("pointLights[1].linear", 0.35f);       // range about 13 m
-    shader.setFloat("pointLights[1].quadratic", 0.44f);
+    // range about 13 m normally; the wandering ghost light reaches further (about 32 m)
+    // Source: Lab 5 - 5_2_light_casters_point.cpp attenuation table
+    shader.setFloat("pointLights[1].linear", horrorMode ? 0.14f : 0.35f);
+    shader.setFloat("pointLights[1].quadratic", horrorMode ? 0.07f : 0.44f);
 
     // ---- spotlight: the player's flashlight ----
     // Source: Lab 5 - 5_3_light_casters_spot.cpp (spotLight on camera.Position / camera.Front)
@@ -680,13 +763,15 @@ int addObject(Room& room, const std::string& name, glm::vec3 position, float rot
     obj.interactAnimation = ANIM_NONE;
     obj.interactAmount = 0.0f;
     obj.interactVector = glm::vec3(0.0f);
+    obj.sound = "";
     obj.horrorAnimation = ANIM_NONE;
     room.objects.push_back(obj);
     return (int)room.objects.size() - 1;
 }
 
 void makeInteractive(Room& room, int index, const std::string& prompt, float range, float angle,
-                     glm::vec3 cameraPosition, glm::vec3 target, int animation, float amount, glm::vec3 vector)
+                     glm::vec3 cameraPosition, glm::vec3 target, int animation, float amount, glm::vec3 vector,
+                     const std::string& sound)
 {
     SceneObject& obj = room.objects[index];
     obj.interactive = true;
@@ -698,6 +783,7 @@ void makeInteractive(Room& room, int index, const std::string& prompt, float ran
     obj.interactAnimation = animation;
     obj.interactAmount = amount;
     obj.interactVector = vector;
+    obj.sound = sound;
 }
 
 // Models face +z in their own files, so rotationY = 90 turns them to face +x,
@@ -732,14 +818,15 @@ void setupLivingRoom()
     addObject(room, "living_window",                       glm::vec3(4.995f, 1.55f, -2.4f), -90.0f, 1.0f, glm::vec2(0.0f));
 
     // 4 interactive objects, each with its own range, angle, camera position and animation
+    // (the focus camera is placed so the object fills most of the 45 degree view)
     makeInteractive(room, door, "Open the door", 2.2f, 40.0f,
-                    glm::vec3(1.5f, 1.7f, -2.2f), glm::vec3(0.0f, 1.2f, -4.9f), ANIM_ROTATE, -85.0f, glm::vec3(0.0f));
+                    glm::vec3(1.1f, 1.45f, -2.2f), glm::vec3(0.0f, 1.1f, -4.9f), ANIM_ROTATE, -85.0f, glm::vec3(0.0f), "door_creak");
     makeInteractive(room, lamp, "Switch the lamp", 2.0f, 45.0f,
-                    glm::vec3(-2.7f, 1.6f, -0.4f), glm::vec3(-4.45f, 1.2f, -1.35f), ANIM_COLOR, 0.0f, glm::vec3(2.2f, 0.35f, 0.25f));
+                    glm::vec3(-2.85f, 1.4f, -0.5f), glm::vec3(-4.45f, 1.1f, -1.35f), ANIM_COLOR, 0.0f, glm::vec3(2.2f, 0.35f, 0.25f), "lamp_buzz");
     makeInteractive(room, painting, "Touch the painting", 2.6f, 40.0f,
-                    glm::vec3(-2.5f, 1.8f, 0.3f), glm::vec3(-4.95f, 1.75f, 0.3f), ANIM_TRANSLATE, 0.4f, glm::vec3(0.0f, -1.0f, 0.0f));
+                    glm::vec3(-3.35f, 1.7f, 0.3f), glm::vec3(-4.95f, 1.65f, 0.3f), ANIM_TRANSLATE, 0.4f, glm::vec3(0.0f, -1.0f, 0.0f), "thud");
     makeInteractive(room, clock, "Look at the clock", 2.5f, 40.0f,
-                    glm::vec3(1.7f, 1.7f, -2.6f), glm::vec3(1.7f, 1.75f, -4.95f), ANIM_SCALE, 0.6f, glm::vec3(0.0f));
+                    glm::vec3(1.7f, 1.68f, -2.85f), glm::vec3(1.7f, 1.68f, -4.95f), ANIM_SCALE, 0.6f, glm::vec3(0.0f), "clock_chime");
     room.pointLightObject[0] = lamp;   // the lamp interaction changes light 0
     room.pointLightObject[1] = -1;
 
@@ -782,13 +869,13 @@ void setupBedroom()
     addObject(room, "bedroom_boarded_window",                glm::vec3(4.495f, 1.6f, -1.9f), -90.0f, 1.0f, glm::vec2(0.0f));
 
     makeInteractive(room, doll, "Pick up the doll", 2.3f, 40.0f,
-                    glm::vec3(-0.9f, 1.3f, -2.3f), glm::vec3(-1.75f, 0.85f, -3.75f), ANIM_ROTATE, 180.0f, glm::vec3(0.0f));
+                    glm::vec3(-1.25f, 1.15f, -2.85f), glm::vec3(-1.75f, 0.9f, -3.75f), ANIM_ROTATE, 180.0f, glm::vec3(0.0f), "music_box");
     makeInteractive(room, chest, "Open the chest", 1.9f, 45.0f,
-                    glm::vec3(0.0f, 1.3f, -0.4f), glm::vec3(-1.4f, 0.55f, -1.85f), ANIM_TRANSLATE, 0.45f, glm::vec3(0.0f, 1.0f, 0.0f));
+                    glm::vec3(-0.5f, 1.25f, -0.9f), glm::vec3(-1.4f, 0.7f, -1.85f), ANIM_TRANSLATE, 0.45f, glm::vec3(0.0f, 1.0f, 0.0f), "chest_open");
     makeInteractive(room, mirror, "Look into the mirror", 2.2f, 40.0f,
-                    glm::vec3(-2.9f, 1.6f, 1.0f), glm::vec3(-4.45f, 1.65f, 1.0f), ANIM_COLOR, 0.0f, glm::vec3(2.6f, 0.3f, 0.3f));
+                    glm::vec3(-2.8f, 1.72f, 1.0f), glm::vec3(-4.45f, 1.72f, 1.0f), ANIM_COLOR, 0.0f, glm::vec3(2.6f, 0.3f, 0.3f), "whisper");
     makeInteractive(room, alarm, "Stop the alarm clock", 1.8f, 45.0f,
-                    glm::vec3(3.0f, 1.2f, 0.1f), glm::vec3(4.2f, 0.85f, 0.1f), ANIM_SCALE, 1.2f, glm::vec3(0.0f));
+                    glm::vec3(3.62f, 1.05f, 0.1f), glm::vec3(4.2f, 0.92f, 0.1f), ANIM_SCALE, 1.2f, glm::vec3(0.0f), "alarm_ring");
     room.pointLightObject[0] = -1;
     room.pointLightObject[1] = mirror;   // the mirror interaction turns the ghost glow red
 
@@ -905,7 +992,7 @@ void updateWindowTitle(GLFWwindow* window)
     char title[512];
     std::snprintf(title, sizeof(title),
         "Haunted House | %s | View: %s | Horror: %s | %s | "
-        "Keys: WASD move, Arrows look, E interact, 1 Top, 2 Front, 3 Side, 4 Perspective, F1/F2 rooms, H horror, F flashlight, Esc quit",
+        "Keys: WASD move, Arrows look, E interact, 1 Top, 2 Front, 3 Side, 4 Perspective, F1/F2 rooms, H horror, F/L/M lights, Esc quit",
         room.name.c_str(), viewName.c_str(), horrorMode ? "ON" : "OFF", hint.c_str());
     glfwSetWindowTitle(window, title);
 }
@@ -993,10 +1080,15 @@ int main()
     Model* playerModel = loadModel("player");
     switchRoom(LIVING_ROOM);
 
+    // bonus: sounds + background music (NOT from the labs, see sound.h)
+    initSounds();
+    loopSound("ambience");
+
     std::cout << "\nControls:\n"
                  "  W/A/S/D move   Arrow keys look   E interact\n"
                  "  1 Top view   2 Front view   3 Side view   4 Perspective (press again: first/third person)\n"
-                 "  F1 Living room   F2 Bedroom   H Horror mode   F Flashlight   Esc quit\n"
+                 "  F1 Living room   F2 Bedroom   H Horror mode   Esc quit\n"
+                 "  F flashlight on/off   L lamp on/off   M moonlight bright/dim\n"
                  "  You can also click the view buttons with the mouse.\n\n";
 
     float lastTitleUpdate = 0.0f;
@@ -1042,8 +1134,8 @@ int main()
         // ---- lit, textured models (Source: Lab 5 - 6_multiple_lights.cpp render loop) ----
         Room& room = rooms[currentRoom];
         lightingShader.use();
-        glm::vec3 lampColor;
-        setLights(lightingShader, time, eye, lampColor);
+        glm::vec3 lampColor, ghostColor;
+        setLights(lightingShader, time, eye, lampColor, ghostColor);
         lightingShader.setMat4("projection", projection);
         lightingShader.setMat4("view", view);
 
@@ -1086,6 +1178,18 @@ int main()
         glBindVertexArray(lightCubeVAO);
         glDrawArrays(GL_TRIANGLES, 0, 36);
 
+        // horror: the wandering ghost light is drawn as a small glowing cube
+        if (horrorMode)
+        {
+            glm::mat4 orb = glm::mat4(1.0f);
+            orb = glm::translate(orb, getGhostLightPosition(time));
+            orb = glm::rotate(orb, time * 1.5f, glm::vec3(0.3f, 1.0f, 0.2f));
+            orb = glm::scale(orb, glm::vec3(0.1f));
+            lightCubeShader.setMat4("model", orb);
+            lightCubeShader.setVec3("lightColor", glm::min(ghostColor * 1.5f, glm::vec3(1.0f)));
+            glDrawArrays(GL_TRIANGLES, 0, 36);
+        }
+
         // ---- GUI on top ----
         drawGUI(guiShader);
 
@@ -1100,6 +1204,7 @@ int main()
     }
 
     // ---- clean up ----
+    closeSounds();
     glDeleteVertexArrays(1, &lightCubeVAO);
     glDeleteBuffers(1, &cubeVBO);
     glDeleteVertexArrays(1, &guiVAO);

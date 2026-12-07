@@ -11,7 +11,7 @@ course labs (Lab 2, Lab 3, Lab 4, Lab 4 3D-models template and Lab 5 Lighting).
    The build copies `assimp-vc143-mt.dll` next to the .exe.
 
 To run the .exe outside Visual Studio, start it from this folder
-(the working directory must contain `models/`).
+(the working directory must contain `models/` and `sounds/`).
 
 ## Controls
 
@@ -24,7 +24,9 @@ To run the .exe outside Visual Studio, start it from this folder
 | 4 | Perspective view; press again to toggle first ↔ third person |
 | F1 / F2 | Living room / Bedroom (any time) |
 | H | Horror mode on/off |
-| F | Flashlight on/off |
+| F | Flashlight (spotlight) on/off |
+| L | Lamp / candle (point light) on/off |
+| M | Moonlight (directional light) bright / dim |
 | Mouse click | The four view buttons at the top |
 | Esc | Quit |
 
@@ -37,11 +39,15 @@ because the labs have no on-screen text rendering.
 |------|------------|------------|
 | `main.cpp` | Everything: input, player/camera, rooms, interactions, horror, lights, GUI | Labs 2–5 (see comments) |
 | `shaders.h` | GLSL: lighting shader, light-cube shader, GUI shader | Lab 5 `6_multiple_lights.cpp`, Lab 2, Lab 3 |
+| `sound.h`, `sound.cpp` | Bonus sound effects (Windows `winmm`, `mciSendString`) | **not from the labs** (see below) |
 | `shader.h` | Shader class (compiles GLSL strings) | Lab 5 `shader.h` (unchanged) |
 | `model.h`, `mesh.h`, `stb_image.h` | Assimp model loading | Lab 4 3D-models template (unchanged) |
 | `include/`, `External/`, `lib/`, `src/glad.c`, `assimp-vc143-mt.dll` | GLAD, GLM, GLFW, Assimp | Lab 4 3D-models template |
 | `models/` | 23 low-poly `.obj` models + textures | made by `tools/generate_models.py` |
 | `tools/generate_models.py` | Offline helper (Python + Pillow) that wrote the models and textures | not part of the C++ program |
+| `sounds/` | 16 `.wav` sound effects | made by `tools/generate_sounds.py` |
+| `tools/generate_sounds.py` | Offline helper (Python standard library only) that wrote the sounds | not part of the C++ program |
+| `VIDEO_SCRIPT.md` | Plan and voice-over text for the 2–5 minute video | — |
 
 ### About the models
 
@@ -74,11 +80,14 @@ front and side views.
 * Spotlight: the player's flashlight, pointing where the player looks
 
 All lights use the `6_multiple_lights.cpp` shader functions, with diffuse + specular maps.
+The light intensities change automatically (flicker, horror) and with the keyboard
+(F flashlight, L lamp, M moon). The lamp and mirror interactions also turn their light red.
 
 ## Horror mode (H)
 
 The camera shakes. The lamp/candle flickers and turns red. The moon dims. The flashlight
-trembles. The painting and clock swing, the door creaks, the TV flashes, the bookshelf
+trembles. Point light 1 becomes a pale "ghost light" (a small glowing cube) that leaves its
+place and drifts slowly around the room, lighting the walls as it moves. The painting and clock swing, the door creaks, the TV flashes, the bookshelf
 and wardrobe shake, the chair rocks, the doll turns and the mirror pulses red. The
 top-right square turns red. Press H again and everything goes back to normal.
 
@@ -88,3 +97,38 @@ Each interactive object has its own range (metres), viewing angle (degrees), cam
 position and animation. When you press E in range, the camera flies to the object.
 The object animates and returns to its first state, and then the camera flies back
 (4 seconds in all). If you press E out of range, nothing happens.
+
+The focus camera of each object is placed so the object fills most of the screen
+(the camera uses a 45° field of view, so the distance is chosen from the object's size).
+
+## Bonus: sound effects
+
+The labs have no audio, so this part is **not from the labs**. The project PDF allows
+"any additional libraries"; we use the Windows multimedia API (`winmm.lib`,
+`mciSendString`), which is part of Windows itself (nothing is downloaded).
+`tools/generate_sounds.py` builds every sound from sine waves and noise.
+
+| When | Sound |
+|------|-------|
+| Walking (player movement) | `footstep` every 0.42 s |
+| Walking into a wall or furniture (boundaries) | `bump` |
+| Changing the camera view (keys 1–4 or buttons) | `view_click` |
+| Switching rooms (F1 / F2) | `whoosh` |
+| Light keys F / L / M | `light_click` |
+| Always (background music) | `ambience` (16 s seamless loop) |
+| Horror mode on | `horror_sting` + looping `heartbeat` (stops when horror is off) |
+| Interactions | door `door_creak`, lamp `lamp_buzz`, painting `thud`, clock `clock_chime`, doll `music_box`, chest `chest_open`, mirror `whisper`, alarm clock `alarm_ring` |
+
+If the computer has no sound device the game still runs, just silently.
+
+## Submission
+
+The PDF asks for only the code files in a `.zip` named `[Team name]-[Name of one team member].zip`
+(no models or sounds). From this folder, in PowerShell:
+
+```powershell
+Compress-Archive -Path main.cpp, sound.cpp, sound.h, shaders.h, shader.h, model.h, mesh.h, stb_image.h, src\glad.c -DestinationPath "TeamName-MemberName.zip"
+```
+
+The deadline is **Saturday, December 12, 2026 @ 11:59 PM**. Submit the video as a separate link
+in the same form and give the graders access to the drive link.
