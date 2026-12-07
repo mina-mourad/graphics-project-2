@@ -16,3 +16,8 @@ Release/
 __pycache__/
 # MSBuild intermediate folder
 /HauntedHouse/
+# CMake build folders
+build/
+out/
+cmake-build-*/
+CMakeSettings.json

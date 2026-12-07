@@ -10,6 +10,23 @@ course labs (Lab 2, Lab 3, Lab 4, Lab 4 3D-models template and Lab 5 Lighting).
    Visual Studio runs the program from this folder, so `models/` is found.
    The build copies `assimp-vc143-mt.dll` next to the .exe.
 
+### With CMake (any IDE or the command line)
+
+`CMakeLists.txt` builds the same program. The prebuilt GLFW and Assimp libraries from the
+Lab 4 template are Visual Studio 2022 x64 libraries, so use the Visual Studio generator
+(MinGW is not supported):
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+build\Release\HauntedHouse.exe
+```
+
+After each build, CMake copies `assimp-vc143-mt.dll`, `models/` and `sounds/` next to the .exe.
+In Visual Studio you can also use *File → Open → Folder* on this folder.
+
+### Running the .exe from the .sln build
+
 To run the .exe outside Visual Studio, start it from this folder
 (the working directory must contain `models/` and `sounds/`).
 
