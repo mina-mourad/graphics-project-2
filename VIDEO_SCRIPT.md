@@ -15,11 +15,10 @@ The PDF rules for the video:
 * **Publishing:** the video may be published online.
 * **Submission:** submit it as a separate link in the submission form.
 
-This plan runs about 3½ minutes. Fill in the `[ ]` parts.
+This plan runs about 3¼ minutes. Fill in the `[ ]` parts.
 
 **Before recording:**
 
-* Turn the system volume up so the sound effects are heard.
 * Run the Release build.
 * Maximise the window.
 
@@ -45,10 +44,10 @@ Start in the living room, third-person view, horror mode off.
 ## 3. How to play: movement and boundaries (0:45–1:05)
 
 * Walk with WASD and turn with the arrow keys.
-* Walk into a wall to hear the bump, then walk into the sofa.
+* Walk into a wall: the player stops at the room boundary.
 
 > "W, A, S and D move the player, and the arrow keys turn the view. Movement is time-based.
-> Each room has boundaries, and the furniture blocks the player too."
+> Each room has boundaries, so the player cannot walk through the walls."
 
 ## 4. Camera and view buttons (1:05–1:35)
 
@@ -63,11 +62,11 @@ Start in the living room, third-person view, horror mode off.
 
 ## 5. Lighting (1:35–1:55)
 
-* Press F, L and M one at a time, then press each again to turn it back.
+* Press F and L one at a time, then press each again to turn it back.
 
 > "The room uses three kinds of light, calculated in our shaders. The moonlight is a
 > directional light, the lamp is a point light, and the flashlight is a spotlight that
-> follows the view. F, L and M change each light, and the lamp also flickers on its own."
+> follows the view. F and L turn the flashlight and the lamp on and off."
 
 ## 6. Interactions (1:55–2:50)
 
@@ -77,7 +76,7 @@ Living room (F1):
 * Show the clock, and press E once while too far away first.
 
 > "Each object has its own range and viewing angle. Pressing E too far away does nothing.
-> Inside the range, the camera flies to the object. The door rotates, the lamp turns red,
+> Inside the range, the camera moves to the object. The door rotates, the lamp turns red,
 > the painting slides and the clock grows. Then everything goes back to how it was."
 
 Press F2 at any time and say "F1 and F2 switch rooms at any time".
@@ -91,17 +90,10 @@ Bedroom (F2):
 * Press H in the bedroom, walk around, then press F1 and walk around the living room.
 * Press H again to turn it off.
 
-> "H toggles horror mode in any room. The camera shakes and the moon dims. The candle
-> flickers, and a ghost light drifts around the room. The doll turns, the chair rocks,
-> and the door creaks. A heartbeat plays, and the square in the corner turns red.
-> Pressing H again restores everything."
+> "H toggles horror mode in any room. The camera shakes and the lamp flickers.
+> The doll spins, the chair rocks, the wall clock spins and the painting sways,
+> and the square in the corner turns red. Pressing H again restores everything."
 
-## 8. Bonus sound (mention during the video, or 3:20–3:30)
-
-> "As a bonus, the game has sound effects: footsteps, wall bumps, camera clicks, the
-> room-switch whoosh, background music, the horror sting and heartbeat, and a different
-> sound for each interaction."
-
-## 9. Thank you (3:30–3:40)
+## 8. Thank you (3:20–3:30)
 
 > "Thank you for watching."
